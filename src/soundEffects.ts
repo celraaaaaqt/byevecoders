@@ -1,0 +1,170 @@
+let audioContext: AudioContext | null = null;
+let fuseSource: AudioBufferSourceNode | null = null;
+let fuseGain: GainNode | null = null;
+
+function getAudioContext() {
+  if (audioContext === null) {
+    audioContext = new AudioContext();
+  }
+  if (audioContext.state === "suspended") {
+    void audioContext.resume().catch((error: unknown) => {
+      console.error("Unable to start sound effects:", error);
+    });
+  }
+  return audioContext;
+}
+
+function createNoiseBuffer(context: AudioContext, duration: number) {
+  const buffer = context.createBuffer(
+    1,
+    Math.ceil(context.sampleRate * duration),
+    context.sampleRate,
+  );
+  const samples = buffer.getChannelData(0);
+
+  for (let index = 0; index < samples.length; index += 1) {
+    samples[index] = Math.random() * 2 - 1;
+  }
+
+  return buffer;
+}
+
+export function prepareSoundEffects() {
+  getAudioContext();
+}
+
+export function startFuseSound() {
+  if (fuseSource !== null) return;
+
+  const context = getAudioContext();
+  const source = context.createBufferSource();
+  const filter = context.createBiquadFilter();
+  const gain = context.createGain();
+  const now = context.currentTime;
+
+  source.buffer = createNoiseBuffer(context, 1);
+  source.loop = true;
+  filter.type = "highpass";
+  filter.frequency.value = 900;
+  gain.gain.setValueAtTime(0.025, now);
+
+  source.connect(filter);
+  filter.connect(gain);
+  gain.connect(context.destination);
+  source.onended = () => {
+    source.disconnect();
+    filter.disconnect();
+    gain.disconnect();
+    if (fuseSource === source) {
+      fuseSource = null;
+      fuseGain = null;
+    }
+  };
+  source.start(now);
+  fuseSource = source;
+  fuseGain = gain;
+}
+
+function stopFuseSound(context: AudioContext) {
+  if (fuseSource === null || fuseGain === null) return;
+
+  const source = fuseSource;
+  const gain = fuseGain;
+  const now = context.currentTime;
+
+  fuseSource = null;
+  fuseGain = null;
+  gain.gain.cancelScheduledValues(now);
+  gain.gain.setTargetAtTime(0, now, 0.04);
+  source.stop(now + 0.18);
+}
+
+export function playExplosionSound() {
+  const context = getAudioContext();
+  stopFuseSound(context);
+
+  const now = context.currentTime;
+  const crack = context.createBufferSource();
+  const crackFilter = context.createBiquadFilter();
+  const crackGain = context.createGain();
+  const blast = context.createBufferSource();
+  const blastFilter = context.createBiquadFilter();
+  const blastGain = context.createGain();
+  const rumble = context.createOscillator();
+  const rumbleGain = context.createGain();
+
+  crack.buffer = createNoiseBuffer(context, 0.09);
+  crackFilter.type = "highpass";
+  crackFilter.frequency.value = 1800;
+  crackGain.gain.setValueAtTime(0.26, now);
+  crackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+  crack.connect(crackFilter);
+  crackFilter.connect(crackGain);
+  crackGain.connect(context.destination);
+
+  blast.buffer = createNoiseBuffer(context, 1.05);
+  blastFilter.type = "lowpass";
+  blastFilter.frequency.setValueAtTime(1200, now);
+  blastFilter.frequency.exponentialRampToValueAtTime(110, now + 1);
+  blastGain.gain.setValueAtTime(0.34, now);
+  blastGain.gain.exponentialRampToValueAtTime(0.001, now + 1.02);
+  blast.connect(blastFilter);
+  blastFilter.connect(blastGain);
+  blastGain.connect(context.destination);
+
+  rumble.type = "sine";
+  rumble.frequency.setValueAtTime(125, now);
+  rumble.frequency.exponentialRampToValueAtTime(30, now + 0.7);
+  rumbleGain.gain.setValueAtTime(0.35, now);
+  rumbleGain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+  rumble.connect(rumbleGain);
+  rumbleGain.connect(context.destination);
+
+  crack.onended = () => {
+    crack.disconnect();
+    crackFilter.disconnect();
+    crackGain.disconnect();
+  };
+  blast.onended = () => {
+    blast.disconnect();
+    blastFilter.disconnect();
+    blastGain.disconnect();
+  };
+  rumble.onended = () => {
+    rumble.disconnect();
+    rumbleGain.disconnect();
+  };
+
+  crack.start(now);
+  crack.stop(now + 0.09);
+  blast.start(now);
+  blast.stop(now + 1.05);
+  rumble.start(now);
+  rumble.stop(now + 0.86);
+}
+
+export function playSparkleSounds() {
+  const context = getAudioContext();
+  const explosionTime = context.currentTime;
+
+  for (let index = 0; index < 14; index += 1) {
+    const sparkle = context.createOscillator();
+    const gain = context.createGain();
+    const start = explosionTime + 1.35 + Math.random() * 0.35;
+    const frequency = 1900 + Math.random() * 1800;
+
+    sparkle.type = "sine";
+    sparkle.frequency.setValueAtTime(frequency, start);
+    sparkle.frequency.exponentialRampToValueAtTime(frequency * 0.5, start + 0.16);
+    gain.gain.setValueAtTime(0.028 + Math.random() * 0.018, start);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
+    sparkle.connect(gain);
+    gain.connect(context.destination);
+    sparkle.onended = () => {
+      sparkle.disconnect();
+      gain.disconnect();
+    };
+    sparkle.start(start);
+    sparkle.stop(start + 0.19);
+  }
+}
