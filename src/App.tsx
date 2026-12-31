@@ -7,11 +7,10 @@ import Environment from "./components/scene/Environment";
 import SceneAtmosphere from "./components/scene/SceneAtmosphere";
 import AudioToggle from "./components/ui/AudioToggle";
 import FinalScreen from "./components/ui/FinalScreen";
-import LoadingScreen, {
-  type LoadingPhase,
-} from "./components/ui/LoadingScreen";
+import LoadingScreen from "./components/ui/LoadingScreen";
 import SceneControls from "./components/ui/SceneControls";
 import SceneTitle from "./components/ui/SceneTitle";
+import WelcomeScreen from "./components/ui/WelcomeScreen";
 import {
   playExplosionSound,
   playSparkleSounds,
@@ -24,10 +23,9 @@ import usePrefersReducedMotion from "./hooks/usePrefersReducedMotion";
 const EXPLOSION_DURATION = 1900;
 const ENDING_PAUSE_DURATION = 350;
 const INTRO_DURATION = 900;
-const LOADING_MIN_DURATION = 1200;
-const LOADING_FADE_DURATION = 650;
-const REDUCED_LOADING_DURATION = 250;
 const SELF_EXPLOSION_DELAY = 5000;
+const CHARACTER_CLICK_MESSAGE = "ouch, do u have a crush on me? I understand tho";
+const CHARACTER_CLICK_MESSAGE_DURATION = 1500;
 const THOUGHT_MESSAGES = [
   "Hey claude, make no mistakes.",
   "Ha ha ha ha! I'm a real programmer😈.",
@@ -36,6 +34,7 @@ const THOUGHT_MESSAGES = [
 ];
 
 type ScenePosition = [number, number, number];
+type AppPhase = "loading" | "welcome" | "scene";
 
 function App() {
   const reducedMotion = usePrefersReducedMotion();
@@ -45,13 +44,15 @@ function App() {
     () => 20 + Math.floor(Math.random() * 31),
   );
   const [loadingProgress, setLoadingProgress] = useState(startingProgress);
-  const [loadingPhase, setLoadingPhase] = useState<LoadingPhase>("loading");
+  const [appPhase, setAppPhase] = useState<AppPhase>("loading");
   const [introComplete, setIntroComplete] = useState(false);
   const [soundMuted, setSoundMuted] = useState(false);
   const [ignitionStarted, setIgnitionStarted] = useState(false);
   const [thoughtMessageIndex, setThoughtMessageIndex] = useState<number | null>(
     null,
   );
+  const [characterClickMessageVersion, setCharacterClickMessageVersion] =
+    useState(0);
   const [piccoloGone, setPiccoloGone] = useState(false);
   const [lighterLit, setLighterLit] = useState(false);
   const [fuseLit, setFuseLit] = useState(false);
@@ -74,37 +75,19 @@ function App() {
       : Math.min(90, Math.max(startingProgress, Math.round(assetProgress * 0.9)));
 
   useEffect(() => {
+    prepareSoundEffects();
+  }, []);
+
+  useEffect(() => {
     setLoadingProgress((current) =>
       Math.max(current, reportedLoadingProgress),
     );
   }, [reportedLoadingProgress]);
 
   useEffect(() => {
-    if (!canvasReady) return;
-    if (reducedMotion) {
-      const reducedMotionTimer = window.setTimeout(
-        () => setLoadingPhase("done"),
-        REDUCED_LOADING_DURATION,
-      );
-      return () => window.clearTimeout(reducedMotionTimer);
-    }
-
-    const minDisplayTimer = window.setTimeout(
-      () => setLoadingPhase("exiting"),
-      LOADING_MIN_DURATION,
-    );
-    return () => window.clearTimeout(minDisplayTimer);
-  }, [canvasReady, reducedMotion]);
-
-  useEffect(() => {
-    if (loadingPhase !== "exiting") return;
-
-    const fadeTimer = window.setTimeout(
-      () => setLoadingPhase("done"),
-      LOADING_FADE_DURATION,
-    );
-    return () => window.clearTimeout(fadeTimer);
-  }, [loadingPhase]);
+    if (loadingProgress < 100) return;
+    setAppPhase((current) => (current === "loading" ? "welcome" : current));
+  }, [loadingProgress]);
 
   useEffect(() => {
     if (reducedMotion) {
@@ -122,6 +105,7 @@ function App() {
   function restartScene() {
     setIgnitionStarted(false);
     setThoughtMessageIndex(null);
+    setCharacterClickMessageVersion(0);
     setPiccoloGone(false);
     setLighterLit(false);
     setFuseLit(false);
@@ -131,6 +115,11 @@ function App() {
     setExplosionPosition([0, 0.1875, 0]);
     setMessageVisible(false);
     setSceneRun((run) => run + 1);
+  }
+
+  function enterScene() {
+    prepareSoundEffects();
+    setAppPhase("scene");
   }
 
   useEffect(() => {
@@ -164,10 +153,23 @@ function App() {
     return () => window.clearTimeout(messageTimer);
   }, [explosionVisible]);
 
+  useEffect(() => {
+    if (characterClickMessageVersion === 0) return;
+
+    const messageTimer = window.setTimeout(
+      () => setCharacterClickMessageVersion(0),
+      CHARACTER_CLICK_MESSAGE_DURATION,
+    );
+
+    return () => window.clearTimeout(messageTimer);
+  }, [characterClickMessageVersion]);
+
   return (
     <main
-      aria-busy={loadingPhase !== "done"}
+      aria-busy={appPhase === "loading"}
       className={`scene${introComplete ? " scene--ready" : " scene--opening"}${messageVisible ? " scene--ending" : ""}`}
+      onKeyDownCapture={() => prepareSoundEffects()}
+      onPointerDownCapture={() => prepareSoundEffects()}
     >
       <div className="scene-canvas">
         <Canvas
@@ -193,10 +195,16 @@ function App() {
             fuseBurnDuration={SELF_EXPLOSION_DELAY / 1000}
             lighterLit={lighterLit}
             thoughtMessage={
-              thoughtMessageIndex === null
-                ? null
-                : THOUGHT_MESSAGES[thoughtMessageIndex]
+              characterClickMessageVersion > 0
+                ? CHARACTER_CLICK_MESSAGE
+                : thoughtMessageIndex === null
+                  ? null
+                  : THOUGHT_MESSAGES[thoughtMessageIndex]
             }
+            onCharacterClick={() => {
+              setThoughtMessageIndex(null);
+              setCharacterClickMessageVersion((version) => version + 1);
+            }}
             onIgnite={() => {
               setFuseLit(true);
               startFuseSound();
@@ -220,17 +228,22 @@ function App() {
         </Canvas>
       </div>
 
-      <AudioToggle
-        muted={soundMuted}
-        disabled={loadingPhase !== "done"}
-        onToggle={() => {
-          const nextMuted = !soundMuted;
-          setSoundMuted(nextMuted);
-          setSoundEffectsMuted(nextMuted);
-        }}
-      />
-      <SceneTitle hidden={messageVisible} />
-      {loadingPhase === "done" && introComplete && !piccoloGone && (
+      {appPhase === "scene" && (
+        <>
+          <AudioToggle
+            muted={soundMuted}
+            disabled={false}
+            onToggle={() => {
+              const nextMuted = !soundMuted;
+              prepareSoundEffects();
+              setSoundMuted(nextMuted);
+              setSoundEffectsMuted(nextMuted);
+            }}
+          />
+          <SceneTitle hidden={messageVisible} />
+        </>
+      )}
+      {appPhase === "scene" && introComplete && !piccoloGone && (
         <SceneControls
           ignitionStarted={ignitionStarted}
           fuseLit={fuseLit}
@@ -251,7 +264,8 @@ function App() {
       {messageVisible && (
         <FinalScreen onTryAgain={restartScene} />
       )}
-      <LoadingScreen phase={loadingPhase} progress={loadingProgress} />
+      {appPhase === "loading" && <LoadingScreen progress={loadingProgress} />}
+      {appPhase === "welcome" && <WelcomeScreen onEnter={enterScene} />}
     </main>
   );
 }

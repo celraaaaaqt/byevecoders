@@ -39,6 +39,7 @@ type ThrowSequenceProps = {
   fuseBurnDuration: number;
   lighterLit: boolean;
   thoughtMessage: string | null;
+  onCharacterClick: () => void;
   onIgnite: () => void;
   onImpact: (position: ScenePosition) => void;
 };
@@ -56,6 +57,7 @@ function ThrowSequence({
   fuseBurnDuration,
   lighterLit,
   thoughtMessage,
+  onCharacterClick,
   onIgnite,
   onImpact,
 }: ThrowSequenceProps) {
@@ -293,6 +295,7 @@ function ThrowSequence({
         developerRef={developerRef}
         throwingArmRef={throwingArmRef}
         thoughtMessage={piccoloGone ? null : thoughtMessage}
+        onCharacterClick={onCharacterClick}
         eyesClosed={selfExplosion}
         reducedMotion={reducedMotion}
       />

@@ -13,7 +13,7 @@ function Piccolo() {
   });
 
   return (
-    <group ref={model} position={[0, 0.1875, 0]} scale={1.4}>
+    <group ref={model} position={[0, 0.1875, 0]} scale={1.3}>
       <mesh castShadow>
         <cylinderGeometry args={[0.4, 0.4, 1.25, 32]} />
         <meshStandardMaterial

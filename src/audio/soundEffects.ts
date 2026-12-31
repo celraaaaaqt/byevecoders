@@ -3,6 +3,13 @@ let masterGain: GainNode | null = null;
 let soundEffectsMuted = false;
 let fuseSource: AudioBufferSourceNode | null = null;
 let fuseGain: GainNode | null = null;
+let fireworksAudioBuffer: AudioBuffer | null = null;
+let fireworksAudioBufferPromise: Promise<AudioBuffer> | null = null;
+let autoplayBlocked = false;
+
+const FIREWORKS_AUDIO_URL =
+  `${import.meta.env.BASE_URL}audio/dragon-studio-fireworks-07-419025.mp3`;
+const FIREWORKS_AUDIO_PLAYBACK_RATE = 1.6;
 
 function getMasterGain(context: AudioContext) {
   if (masterGain === null) {
@@ -21,8 +28,19 @@ function getAudioContext() {
   }
   if (audioContext.state === "suspended") {
     void audioContext.resume().catch((error: unknown) => {
+      if (error instanceof DOMException && error.name === "NotAllowedError") {
+        if (!autoplayBlocked) {
+          console.info(
+            "Sound effects will start after the first user interaction.",
+          );
+          autoplayBlocked = true;
+        }
+        return;
+      }
       console.error("Unable to start sound effects:", error);
     });
+  } else if (audioContext.state === "running") {
+    autoplayBlocked = false;
   }
   return audioContext;
 }
@@ -42,8 +60,42 @@ function createNoiseBuffer(context: AudioContext, duration: number) {
   return buffer;
 }
 
+function loadFireworksAudio(context: AudioContext): Promise<AudioBuffer> {
+  if (fireworksAudioBuffer !== null) {
+    return Promise.resolve(fireworksAudioBuffer);
+  }
+  if (fireworksAudioBufferPromise !== null) {
+    return fireworksAudioBufferPromise;
+  }
+
+  const request = fetch(FIREWORKS_AUDIO_URL)
+    .then((response) => {
+      if (!response.ok) {
+        throw new Error(
+          `Unable to load fireworks audio (${response.status}).`,
+        );
+      }
+      return response.arrayBuffer();
+    })
+    .then((audioData) => context.decodeAudioData(audioData))
+    .then((buffer) => {
+      fireworksAudioBuffer = buffer;
+      return buffer;
+    })
+    .catch((error: unknown) => {
+      fireworksAudioBufferPromise = null;
+      throw error;
+    });
+
+  fireworksAudioBufferPromise = request;
+  return request;
+}
+
 export function prepareSoundEffects() {
-  getAudioContext();
+  const context = getAudioContext();
+  void loadFireworksAudio(context).catch((error: unknown) => {
+    console.error("Unable to load fireworks audio:", error);
+  });
 }
 
 export function setSoundEffectsMuted(muted: boolean) {
@@ -163,6 +215,36 @@ export function playExplosionSound() {
   blast.stop(now + 1.05);
   rumble.start(now);
   rumble.stop(now + 0.86);
+}
+
+export function playFireworksSound(launchElapsedSeconds = 0) {
+  if (audioContext === null) return false;
+  if (soundEffectsMuted) return true;
+
+  const context = audioContext;
+  if (context.state !== "running") return false;
+  const buffer = fireworksAudioBuffer;
+  if (buffer === null) return false;
+
+  const audioOffset = Math.min(
+    launchElapsedSeconds * FIREWORKS_AUDIO_PLAYBACK_RATE,
+    buffer.duration,
+  );
+  if (audioOffset >= buffer.duration) return true;
+
+  const source = context.createBufferSource();
+  const gain = context.createGain();
+  source.buffer = buffer;
+  source.playbackRate.value = FIREWORKS_AUDIO_PLAYBACK_RATE;
+  gain.gain.value = 0.3;
+  source.connect(gain);
+  gain.connect(getMasterGain(context));
+  source.onended = () => {
+    source.disconnect();
+    gain.disconnect();
+  };
+  source.start(context.currentTime, audioOffset);
+  return true;
 }
 
 export function playSparkleSounds() {

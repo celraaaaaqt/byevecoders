@@ -6,6 +6,8 @@ import {
   type Mesh,
   type PointLight,
 } from "three";
+import BackgroundFireworks from "../effects/BackgroundFireworks";
+import CrowdSilhouettes from "./CrowdSilhouettes";
 
 type FloatingParticle = {
   position: [number, number, number];
@@ -239,7 +241,7 @@ function SceneAtmosphere({
   const moonX = isPortrait
     ? -moonDistance * 0.25
     : moonDistance * 0.72;
-  const moonY = isPortrait ? 3.6 : 4.2;
+  const moonY = isPortrait ? 3.85 : 4.45;
 
   useFrame(({ camera, clock }) => {
     const time = clock.elapsedTime;
@@ -416,6 +418,13 @@ function SceneAtmosphere({
         phase={4.4}
         reducedMotion={reducedMotion}
       />
+      <CrowdSilhouettes />
+      {!reducedMotion && (
+        <BackgroundFireworks
+          backgroundX={backgroundX}
+          moonPosition={[moonX, moonY, -8]}
+        />
+      )}
       <NightTree
         position={[-backgroundX * 0.78, -0.75, -7.5]}
         scale={1.08}
