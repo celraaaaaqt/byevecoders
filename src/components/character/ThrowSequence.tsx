@@ -2,9 +2,9 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useRef } from "react";
 import type { Group } from "three";
 import Developer from "./Developer";
-import Fuse from "./Fuse";
-import Lighter from "./Lighter";
-import Piccolo from "./Piccolo";
+import Fuse from "../props/Fuse";
+import Lighter from "../props/Lighter";
+import Piccolo from "../props/Piccolo";
 
 const CHARACTER_POSITION: [number, number, number] = [2.75, -0.75, 0];
 const ARM_PIVOT = [-0.28, 1.4] as const;
@@ -31,6 +31,7 @@ type ImpactReaction = {
 };
 
 type ThrowSequenceProps = {
+  reducedMotion: boolean;
   ignitionStarted: boolean;
   selfExplosion: boolean;
   piccoloGone: boolean;
@@ -47,6 +48,7 @@ function smoothStep(progress: number) {
 }
 
 function ThrowSequence({
+  reducedMotion,
   ignitionStarted,
   selfExplosion,
   piccoloGone,
@@ -58,6 +60,12 @@ function ThrowSequence({
   onImpact,
 }: ThrowSequenceProps) {
   const { size } = useThree();
+  const lighterApproachEnd = reducedMotion ? 0.2 : LIGHTER_APPROACH_END;
+  const ignitionTime = reducedMotion ? 0.23 : IGNITION_TIME;
+  const lighterReturnStart = reducedMotion ? 0.28 : LIGHTER_RETURN_START;
+  const lighterReturnEnd = reducedMotion ? 0.42 : LIGHTER_RETURN_END;
+  const reactionDuration = reducedMotion ? 0.24 : 0.75;
+  const lighterFlightDuration = reducedMotion ? 0.28 : 0.78;
   const aspect = size.width / Math.max(size.height, 1);
   const isNarrowScreen = aspect < 1;
   const characterX = Math.max(0.7, 2.75 * Math.min(1, aspect / (16 / 9)));
@@ -88,7 +96,7 @@ function ThrowSequence({
         ? 0
         : clock.elapsedTime - ignitionStartedAt.current;
     const naturalBurnProgress = Math.min(
-      Math.max((ignitionElapsed - IGNITION_TIME) / fuseBurnDuration, 0),
+      Math.max((ignitionElapsed - ignitionTime) / fuseBurnDuration, 0),
       1,
     );
     fuseBurnProgress.current = selfExplosion ? 1 : naturalBurnProgress;
@@ -159,9 +167,15 @@ function ThrowSequence({
     let hurtProgress = 0;
     if (reaction && developerRef.current) {
       reactionElapsed = Math.max(clock.elapsedTime - reaction.startedAt, 0);
-      hurtProgress = smoothStep(Math.min(reactionElapsed / 0.75, 1));
-      const jolt = Math.sin(Math.min(reactionElapsed / 0.22, 1) * Math.PI) * 0.14;
-      const bounce = Math.sin(Math.min(reactionElapsed / 0.4, 1) * Math.PI) * 0.2;
+      hurtProgress = smoothStep(
+        Math.min(reactionElapsed / reactionDuration, 1),
+      );
+      const jolt = reducedMotion
+        ? 0
+        : Math.sin(Math.min(reactionElapsed / 0.22, 1) * Math.PI) * 0.14;
+      const bounce = reducedMotion
+        ? 0
+        : Math.sin(Math.min(reactionElapsed / 0.4, 1) * Math.PI) * 0.2;
       developerRef.current.position.set(
         characterPosition[0] + reaction.knockbackX * hurtProgress + jolt,
         characterPosition[1] + hurtProgress * 0.12 + bounce,
@@ -176,14 +190,19 @@ function ThrowSequence({
 
     if (throwingArmRef.current) {
       throwingArmRef.current.rotation.z = reaction
-        ? Math.sin(reactionElapsed * 18) * 0.45 * (1 - hurtProgress) +
-          hurtProgress * 0.65
+        ? reducedMotion
+          ? hurtProgress * 0.65
+          : Math.sin(reactionElapsed * 18) * 0.45 * (1 - hurtProgress) +
+            hurtProgress * 0.65
         : 0;
     }
 
     if (lighterRef.current) {
       if (reaction) {
-        const flightProgress = Math.min(reactionElapsed / 0.78, 1);
+        const flightProgress = Math.min(
+          reactionElapsed / lighterFlightDuration,
+          1,
+        );
         const easedProgress = smoothStep(flightProgress);
         const [startX, startY, startZ] = reaction.lighterStart;
         const [endX, endY, endZ] = reaction.lighterEnd;
@@ -191,19 +210,26 @@ function ThrowSequence({
           startX + (endX - startX) * easedProgress,
           startY +
             (endY - startY) * easedProgress +
-            Math.sin(flightProgress * Math.PI) * 0.85,
+            Math.sin(flightProgress * Math.PI) *
+              (reducedMotion ? 0 : 0.85),
           startZ + (endZ - startZ) * easedProgress,
         );
         lighterRef.current.rotation.set(
-          reaction.lighterRotation[0] * easedProgress,
-          reaction.lighterRotation[1] * easedProgress,
-          reaction.lighterRotation[2] * easedProgress,
+          reaction.lighterRotation[0] *
+            easedProgress *
+            (reducedMotion ? 0.15 : 1),
+          reaction.lighterRotation[1] *
+            easedProgress *
+            (reducedMotion ? 0.15 : 1),
+          reaction.lighterRotation[2] *
+            easedProgress *
+            (reducedMotion ? 0.15 : 1),
         );
       } else {
         let lighterPosition = lighterStart;
 
-        if (ignitionStarted && ignitionElapsed <= LIGHTER_APPROACH_END) {
-          const progress = smoothStep(ignitionElapsed / LIGHTER_APPROACH_END);
+        if (ignitionStarted && ignitionElapsed <= lighterApproachEnd) {
+          const progress = smoothStep(ignitionElapsed / lighterApproachEnd);
           lighterPosition = [
             lighterStart[0] + (lighterTarget[0] - lighterStart[0]) * progress,
             lighterStart[1] + (lighterTarget[1] - lighterStart[1]) * progress,
@@ -211,16 +237,16 @@ function ThrowSequence({
           ];
         } else if (
           ignitionStarted &&
-          ignitionElapsed < LIGHTER_RETURN_START
+          ignitionElapsed < lighterReturnStart
         ) {
           lighterPosition = lighterTarget;
         } else if (
           ignitionStarted &&
-          ignitionElapsed < LIGHTER_RETURN_END
+          ignitionElapsed < lighterReturnEnd
         ) {
           const progress = smoothStep(
-            (ignitionElapsed - LIGHTER_RETURN_START) /
-              (LIGHTER_RETURN_END - LIGHTER_RETURN_START),
+            (ignitionElapsed - lighterReturnStart) /
+              (lighterReturnEnd - lighterReturnStart),
           );
           lighterPosition = [
             lighterTarget[0] + (lighterStart[0] - lighterTarget[0]) * progress,
@@ -242,7 +268,7 @@ function ThrowSequence({
     if (
       ignitionStarted &&
       !ignitionTriggered.current &&
-      ignitionElapsed >= IGNITION_TIME
+      ignitionElapsed >= ignitionTime
     ) {
       ignitionTriggered.current = true;
       onIgnite();
@@ -268,6 +294,7 @@ function ThrowSequence({
         throwingArmRef={throwingArmRef}
         thoughtMessage={piccoloGone ? null : thoughtMessage}
         eyesClosed={selfExplosion}
+        reducedMotion={reducedMotion}
       />
       <group ref={lighterRef}>
         <Lighter lit={lighterLit} />

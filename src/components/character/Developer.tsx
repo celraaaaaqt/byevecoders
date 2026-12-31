@@ -1,4 +1,5 @@
 import { Html, Text } from "@react-three/drei";
+import { useFrame } from "@react-three/fiber";
 import type { RefObject } from "react";
 import type { Group } from "three";
 
@@ -8,6 +9,7 @@ type DeveloperProps = {
   throwingArmRef: RefObject<Group | null>;
   thoughtMessage: string | null;
   eyesClosed: boolean;
+  reducedMotion: boolean;
 };
 
 function Developer({
@@ -16,7 +18,25 @@ function Developer({
   throwingArmRef,
   thoughtMessage,
   eyesClosed,
+  reducedMotion,
 }: DeveloperProps) {
+  useFrame(({ clock }) => {
+    const developer = developerRef.current;
+    if (!developer) return;
+
+    if (eyesClosed || reducedMotion) {
+      developer.scale.set(1, 1, 1);
+      return;
+    }
+
+    const breath = Math.sin((clock.elapsedTime * Math.PI * 2) / 3.4);
+    developer.scale.set(
+      1 + breath * 0.003,
+      1 + breath * 0.009,
+      1 + breath * 0.003,
+    );
+  });
+
   return (
     <group ref={developerRef} position={position}>
       <mesh position={[0, 1.03, 0]}>

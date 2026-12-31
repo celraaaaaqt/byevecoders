@@ -86,12 +86,15 @@ function createSparkles(): SparkleData[] {
 
 type ExplosionProps = {
   position: [number, number, number];
+  reducedMotion: boolean;
 };
 
-function Explosion({ position }: ExplosionProps) {
+function Explosion({ position, reducedMotion }: ExplosionProps) {
   const { size } = useThree();
   const aspect = size.width / Math.max(size.height, 1);
   const horizontalSpread = Math.min(1, aspect / 0.8);
+  const motionScale = reducedMotion ? 0.2 : 1;
+  const particleCount = reducedMotion ? 24 : PARTICLE_COUNT;
   const particleData = useMemo(createParticles, []);
   const sparkleData = useMemo(createSparkles, []);
   const particles = useRef<Array<Mesh | null>>([]);
@@ -124,9 +127,12 @@ function Explosion({ position }: ExplosionProps) {
       );
       const fade = Math.pow(1 - particleProgress, 1.5);
       const expansion = 1 - Math.pow(1 - particleProgress, 3);
-      const distance = expansion * data.speed * EXPLOSION_SCALE;
+      const distance =
+        expansion * data.speed * EXPLOSION_SCALE * motionScale;
       const arc =
-        particleProgress * 1.1 - particleProgress * particleProgress * 1.9;
+        (particleProgress * 1.1 -
+          particleProgress * particleProgress * 1.9) *
+        motionScale;
       const velocityX =
         data.direction[0] *
         data.speed *
@@ -147,7 +153,9 @@ function Explosion({ position }: ExplosionProps) {
         data.origin[1] + data.direction[1] * distance + 0.2 + arc,
         data.origin[2] + data.direction[2] * distance,
       );
-      particle.rotation.z = Math.atan2(velocityY, velocityX) - Math.PI / 2;
+      particle.rotation.z = reducedMotion
+        ? 0
+        : Math.atan2(velocityY, velocityX) - Math.PI / 2;
       const thickness =
         data.size * (data.isSpark ? 0.45 + fade * 0.25 : 0.7 + fade * 0.3);
       const trailLength =
@@ -157,7 +165,7 @@ function Explosion({ position }: ExplosionProps) {
         trailLength * (0.65 + particleProgress * 0.85),
         thickness,
       );
-      const flicker = data.isSpark
+      const flicker = data.isSpark && !reducedMotion
         ? 0.55 + Math.sin(elapsed * 42 + index * 2) * 0.45
         : 1;
       material.opacity = fade * Math.min(particleProgress * 12, 1) * flicker;
@@ -177,25 +185,26 @@ function Explosion({ position }: ExplosionProps) {
       );
       const fade = Math.sin(sparkleProgress * Math.PI);
       const distance = sparkleProgress * 0.28 * sparkleInfo.size;
-      const endpointDistance = particle.speed * EXPLOSION_SCALE;
+      const endpointDistance =
+        particle.speed * EXPLOSION_SCALE * motionScale;
 
       sparkleMesh.visible = sparkleProgress > 0 && sparkleProgress < 1;
       sparkleMesh.position.set(
         particle.origin[0] +
           particle.direction[0] * endpointDistance * horizontalSpread +
-          sparkleInfo.direction[0] * distance,
+          sparkleInfo.direction[0] * distance * motionScale,
         particle.origin[1] +
           particle.direction[1] * endpointDistance -
           0.6 +
-          sparkleInfo.direction[1] * distance,
+          sparkleInfo.direction[1] * distance * motionScale,
         particle.origin[2] +
           particle.direction[2] * endpointDistance +
-          sparkleInfo.direction[2] * distance,
+          sparkleInfo.direction[2] * distance * motionScale,
       );
       sparkleMesh.rotation.set(
-        elapsed * 3 + index,
-        elapsed * 2,
-        elapsed * 5 + index,
+        (elapsed * 3 + index) * motionScale,
+        elapsed * 2 * motionScale,
+        (elapsed * 5 + index) * motionScale,
       );
       sparkleMesh.scale.setScalar(
         sparkleInfo.size * (0.35 + fade * 1.7),
@@ -212,27 +221,30 @@ function Explosion({ position }: ExplosionProps) {
       if (!puff || !material) continue;
 
       const direction = DUST_DIRECTIONS[index];
-      const distance = dustProgress * (0.35 + (index % 3) * 0.12);
+      const distance =
+        dustProgress * (0.35 + (index % 3) * 0.12) * motionScale;
       puff.position.set(
         direction[0] * distance,
         -0.25 + dustProgress * 0.12,
         direction[1] * distance,
       );
-      puff.scale.setScalar(0.2 + dustProgress * 0.65);
-      material.opacity = dustFade * 0.14;
+      puff.scale.setScalar(0.2 + dustProgress * 0.65 * motionScale);
+      material.opacity = dustFade * (reducedMotion ? 0.07 : 0.14);
     }
 
     if (flash.current && flashMaterial.current) {
       const flashProgress = Math.min(elapsed / 0.28, 1);
       const flashExpansion = 1 - Math.pow(1 - flashProgress, 3);
-      flash.current.scale.setScalar(0.2 + flashExpansion * 4.4);
-      flashMaterial.current.opacity = (1 - flashProgress) * 0.75;
+      flash.current.scale.setScalar(0.2 + flashExpansion * 4.4 * motionScale);
+      flashMaterial.current.opacity =
+        (1 - flashProgress) * (reducedMotion ? 0.15 : 0.75);
     }
 
     if (shockwave.current && shockwaveMaterial.current) {
       const waveProgress = Math.min(elapsed / 0.9, 1);
-      shockwave.current.scale.setScalar(0.2 + waveProgress * 5.2);
-      shockwaveMaterial.current.opacity = (1 - waveProgress) * 0.55;
+      shockwave.current.scale.setScalar(0.2 + waveProgress * 5.2 * motionScale);
+      shockwaveMaterial.current.opacity =
+        (1 - waveProgress) * (reducedMotion ? 0.2 : 0.55);
     }
   });
 
@@ -262,7 +274,7 @@ function Explosion({ position }: ExplosionProps) {
           blending={AdditiveBlending}
         />
       </mesh>
-      {particleData.map((particle, index) => (
+      {particleData.slice(0, particleCount).map((particle, index) => (
         <mesh
           key={index}
           ref={(mesh) => {
@@ -283,7 +295,7 @@ function Explosion({ position }: ExplosionProps) {
           />
         </mesh>
       ))}
-      {sparkleData.map((sparkle, index) => (
+      {sparkleData.slice(0, particleCount).map((sparkle, index) => (
         <mesh
           key={`sparkle-${index}`}
           ref={(mesh) => {

@@ -1,16 +1,32 @@
 import { Canvas } from "@react-three/fiber";
+import { useProgress } from "@react-three/drei";
 import { useEffect, useState } from "react";
-import Explosion from "./Explosion";
-import SceneAtmosphere from "./SceneAtmosphere";
+import Explosion from "./components/effects/Explosion";
+import ThrowSequence from "./components/character/ThrowSequence";
+import Environment from "./components/scene/Environment";
+import SceneAtmosphere from "./components/scene/SceneAtmosphere";
+import AudioToggle from "./components/ui/AudioToggle";
+import FinalScreen from "./components/ui/FinalScreen";
+import LoadingScreen, {
+  type LoadingPhase,
+} from "./components/ui/LoadingScreen";
+import SceneControls from "./components/ui/SceneControls";
+import SceneTitle from "./components/ui/SceneTitle";
 import {
   playExplosionSound,
   playSparkleSounds,
   prepareSoundEffects,
+  setSoundEffectsMuted,
   startFuseSound,
-} from "./soundEffects";
-import ThrowSequence from "./ThrowSequence";
+} from "./audio/soundEffects";
+import usePrefersReducedMotion from "./hooks/usePrefersReducedMotion";
 
 const EXPLOSION_DURATION = 1900;
+const ENDING_PAUSE_DURATION = 350;
+const INTRO_DURATION = 900;
+const LOADING_MIN_DURATION = 1200;
+const LOADING_FADE_DURATION = 650;
+const REDUCED_LOADING_DURATION = 250;
 const SELF_EXPLOSION_DELAY = 5000;
 const THOUGHT_MESSAGES = [
   "Hey claude, make no mistakes.",
@@ -21,39 +37,17 @@ const THOUGHT_MESSAGES = [
 
 type ScenePosition = [number, number, number];
 
-function Environment() {
-  return (
-    <>
-      <color attach="background" args={["#101114"]} />
-      <fog attach="fog" args={["#101114", 7, 30]} />
-
-      <ambientLight intensity={0.22} />
-      <pointLight
-        color="#ff4d32"
-        intensity={38}
-        distance={18}
-        position={[-4, 3, -4]}
-      />
-      <pointLight
-        color="#4b78ff"
-        intensity={10}
-        distance={16}
-        position={[5, 2, -2]}
-      />
-
-      <mesh
-        position={[0, -0.75, 0]}
-        rotation={[-Math.PI / 2, 0, 0]}
-        receiveShadow
-      >
-        <planeGeometry args={[200, 200]} />
-        <meshStandardMaterial color="#17181c" roughness={1} />
-      </mesh>
-    </>
-  );
-}
-
 function App() {
+  const reducedMotion = usePrefersReducedMotion();
+  const { active: assetsLoading, progress: assetProgress } = useProgress();
+  const [canvasReady, setCanvasReady] = useState(false);
+  const [startingProgress] = useState(
+    () => 20 + Math.floor(Math.random() * 31),
+  );
+  const [loadingProgress, setLoadingProgress] = useState(startingProgress);
+  const [loadingPhase, setLoadingPhase] = useState<LoadingPhase>("loading");
+  const [introComplete, setIntroComplete] = useState(false);
+  const [soundMuted, setSoundMuted] = useState(false);
   const [ignitionStarted, setIgnitionStarted] = useState(false);
   const [thoughtMessageIndex, setThoughtMessageIndex] = useState<number | null>(
     null,
@@ -73,6 +67,57 @@ function App() {
   ]);
   const [messageVisible, setMessageVisible] = useState(false);
   const [sceneRun, setSceneRun] = useState(0);
+  const reportedLoadingProgress = assetsLoading
+    ? Math.min(99, Math.max(startingProgress, Math.round(assetProgress * 0.9)))
+    : canvasReady
+      ? 100
+      : Math.min(90, Math.max(startingProgress, Math.round(assetProgress * 0.9)));
+
+  useEffect(() => {
+    setLoadingProgress((current) =>
+      Math.max(current, reportedLoadingProgress),
+    );
+  }, [reportedLoadingProgress]);
+
+  useEffect(() => {
+    if (!canvasReady) return;
+    if (reducedMotion) {
+      const reducedMotionTimer = window.setTimeout(
+        () => setLoadingPhase("done"),
+        REDUCED_LOADING_DURATION,
+      );
+      return () => window.clearTimeout(reducedMotionTimer);
+    }
+
+    const minDisplayTimer = window.setTimeout(
+      () => setLoadingPhase("exiting"),
+      LOADING_MIN_DURATION,
+    );
+    return () => window.clearTimeout(minDisplayTimer);
+  }, [canvasReady, reducedMotion]);
+
+  useEffect(() => {
+    if (loadingPhase !== "exiting") return;
+
+    const fadeTimer = window.setTimeout(
+      () => setLoadingPhase("done"),
+      LOADING_FADE_DURATION,
+    );
+    return () => window.clearTimeout(fadeTimer);
+  }, [loadingPhase]);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      setIntroComplete(true);
+      return;
+    }
+
+    const introTimer = window.setTimeout(
+      () => setIntroComplete(true),
+      INTRO_DURATION,
+    );
+    return () => window.clearTimeout(introTimer);
+  }, [reducedMotion]);
 
   function restartScene() {
     setIgnitionStarted(false);
@@ -114,24 +159,33 @@ function App() {
     const messageTimer = window.setTimeout(() => {
       setExplosionVisible(false);
       setMessageVisible(true);
-    }, EXPLOSION_DURATION);
+    }, EXPLOSION_DURATION + ENDING_PAUSE_DURATION);
 
     return () => window.clearTimeout(messageTimer);
   }, [explosionVisible]);
 
   return (
-    <main className="scene">
+    <main
+      aria-busy={loadingPhase !== "done"}
+      className={`scene${introComplete ? " scene--ready" : " scene--opening"}${messageVisible ? " scene--ending" : ""}`}
+    >
       <div className="scene-canvas">
         <Canvas
           camera={{ position: [0, 2.3, 10], fov: 42 }}
           dpr={[1, 1.5]}
           gl={{ antialias: true }}
           shadows="soft"
+          onCreated={() => setCanvasReady(true)}
         >
           <Environment />
-          <SceneAtmosphere />
+          <SceneAtmosphere
+            explosionActive={explosionVisible}
+            explosionPosition={explosionPosition}
+            reducedMotion={reducedMotion}
+          />
           <ThrowSequence
             key={sceneRun}
+            reducedMotion={reducedMotion}
             ignitionStarted={ignitionStarted}
             selfExplosion={selfExplosion}
             piccoloGone={piccoloGone}
@@ -157,67 +211,47 @@ function App() {
               setExplosionVisible(true);
             }}
           />
-          {explosionVisible && <Explosion position={explosionPosition} />}
+          {explosionVisible && (
+            <Explosion
+              position={explosionPosition}
+              reducedMotion={reducedMotion}
+            />
+          )}
         </Canvas>
       </div>
 
-      <section
-        className={`scene-title${messageVisible ? " scene-title--hidden" : ""}`}
-        aria-hidden={messageVisible}
-      >
-        <p>DON'T SKIP FUNDAMENTALS</p>
-       
-      </section>
-      {!piccoloGone && (
-        <div className="scene-controls">
-          {!ignitionStarted && (
-            <button
-              className="scene-action-button"
-              type="button"
-              onClick={() => {
-                prepareSoundEffects();
-                setLighterLit(true);
-                setIgnitionStarted(true);
-              }}
-            >
-              Light fuse
-            </button>
-          )}
-          {ignitionStarted && !fuseLit && (
-            <p className="scene-status" role="status">
-              Lighting fuse…
-            </p>
-          )}
-          {fuseLit && !selfExplosion && (
-            <button
-              className="scene-action-button"
-              type="button"
-              onClick={() =>
-                setThoughtMessageIndex((current) =>
-                  current === null
-                    ? 0
-                    : (current + 1) % THOUGHT_MESSAGES.length,
-                )
-              }
-            >
-              Throw  ({fuseCountdown}s)
-            </button>
-          )}
-        </div>
+      <AudioToggle
+        muted={soundMuted}
+        disabled={loadingPhase !== "done"}
+        onToggle={() => {
+          const nextMuted = !soundMuted;
+          setSoundMuted(nextMuted);
+          setSoundEffectsMuted(nextMuted);
+        }}
+      />
+      <SceneTitle hidden={messageVisible} />
+      {loadingPhase === "done" && introComplete && !piccoloGone && (
+        <SceneControls
+          ignitionStarted={ignitionStarted}
+          fuseLit={fuseLit}
+          selfExplosion={selfExplosion}
+          fuseCountdown={fuseCountdown}
+          onLightFuse={() => {
+            prepareSoundEffects();
+            setLighterLit(true);
+            setIgnitionStarted(true);
+          }}
+          onCycleThought={() =>
+            setThoughtMessageIndex((current) =>
+              current === null ? 0 : (current + 1) % THOUGHT_MESSAGES.length,
+            )
+          }
+        />
       )}
       {messageVisible && (
-        <div className="final-title-overlay">
-          <h2 className="final-title">Sayonara, VIBE CODER </h2>
-          <p className="scene-subtitle">Fundamentals! FUNDAMENTALS! </p>
-          <button
-            className="scene-action-button try-again-button"
-            type="button"
-            onClick={restartScene}
-          >
-            Try again
-          </button>
-        </div>
+        <FinalScreen onTryAgain={restartScene} />
       )}
+      <LoadingScreen phase={loadingPhase} progress={loadingProgress} />
     </main>
   );
 }

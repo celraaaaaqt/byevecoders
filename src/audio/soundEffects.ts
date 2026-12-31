@@ -1,10 +1,23 @@
 let audioContext: AudioContext | null = null;
+let masterGain: GainNode | null = null;
+let soundEffectsMuted = false;
 let fuseSource: AudioBufferSourceNode | null = null;
 let fuseGain: GainNode | null = null;
+
+function getMasterGain(context: AudioContext) {
+  if (masterGain === null) {
+    masterGain = context.createGain();
+    masterGain.gain.value = soundEffectsMuted ? 0 : 1;
+    masterGain.connect(context.destination);
+  }
+
+  return masterGain;
+}
 
 function getAudioContext() {
   if (audioContext === null) {
     audioContext = new AudioContext();
+    getMasterGain(audioContext);
   }
   if (audioContext.state === "suspended") {
     void audioContext.resume().catch((error: unknown) => {
@@ -33,6 +46,15 @@ export function prepareSoundEffects() {
   getAudioContext();
 }
 
+export function setSoundEffectsMuted(muted: boolean) {
+  soundEffectsMuted = muted;
+  if (audioContext === null || masterGain === null) return;
+
+  const now = audioContext.currentTime;
+  masterGain.gain.cancelScheduledValues(now);
+  masterGain.gain.setTargetAtTime(muted ? 0 : 1, now, 0.015);
+}
+
 export function startFuseSound() {
   if (fuseSource !== null) return;
 
@@ -50,7 +72,7 @@ export function startFuseSound() {
 
   source.connect(filter);
   filter.connect(gain);
-  gain.connect(context.destination);
+  gain.connect(getMasterGain(context));
   source.onended = () => {
     source.disconnect();
     filter.disconnect();
@@ -100,7 +122,7 @@ export function playExplosionSound() {
   crackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
   crack.connect(crackFilter);
   crackFilter.connect(crackGain);
-  crackGain.connect(context.destination);
+  crackGain.connect(getMasterGain(context));
 
   blast.buffer = createNoiseBuffer(context, 1.05);
   blastFilter.type = "lowpass";
@@ -110,7 +132,7 @@ export function playExplosionSound() {
   blastGain.gain.exponentialRampToValueAtTime(0.001, now + 1.02);
   blast.connect(blastFilter);
   blastFilter.connect(blastGain);
-  blastGain.connect(context.destination);
+  blastGain.connect(getMasterGain(context));
 
   rumble.type = "sine";
   rumble.frequency.setValueAtTime(125, now);
@@ -118,7 +140,7 @@ export function playExplosionSound() {
   rumbleGain.gain.setValueAtTime(0.35, now);
   rumbleGain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
   rumble.connect(rumbleGain);
-  rumbleGain.connect(context.destination);
+  rumbleGain.connect(getMasterGain(context));
 
   crack.onended = () => {
     crack.disconnect();
@@ -159,7 +181,7 @@ export function playSparkleSounds() {
     gain.gain.setValueAtTime(0.028 + Math.random() * 0.018, start);
     gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
     sparkle.connect(gain);
-    gain.connect(context.destination);
+    gain.connect(getMasterGain(context));
     sparkle.onended = () => {
       sparkle.disconnect();
       gain.disconnect();
