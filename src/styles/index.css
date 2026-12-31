@@ -124,8 +124,8 @@ body,
 
 .scene-title {
   position: absolute;
-  top: clamp(2rem, 8vh, 6rem);
-  left: clamp(1.5rem, 7vw, 7rem);
+  top: clamp(1rem, 4vh, 3rem);
+  left: clamp(1rem, 4vw, 3.5rem);
   z-index: 1;
   max-width: calc(100% - 3rem);
   pointer-events: none;
