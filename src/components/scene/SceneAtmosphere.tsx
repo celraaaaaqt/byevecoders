@@ -376,7 +376,7 @@ function SceneAtmosphere({
         scale={[1.35, 0.55, 0.75]}
         opacity={0.1}
         drift={0.36}
-        speed={0.045}
+        speed={0.018}
         phase={0.4}
         reducedMotion={reducedMotion}
       />
@@ -385,7 +385,7 @@ function SceneAtmosphere({
         scale={[1.15, 0.5, 0.7]}
         opacity={0.08}
         drift={0.28}
-        speed={0.06}
+        speed={0.022}
         phase={1.7}
         reducedMotion={reducedMotion}
       />
@@ -394,7 +394,7 @@ function SceneAtmosphere({
         scale={[1.5, 0.6, 0.8]}
         opacity={0.055}
         drift={0.52}
-        speed={0.025}
+        speed={0.012}
         phase={2.2}
         reducedMotion={reducedMotion}
       />
@@ -403,7 +403,7 @@ function SceneAtmosphere({
         scale={[1.5, 0.5, 0.7]}
         opacity={0.05}
         drift={0.44}
-        speed={0.035}
+        speed={0.015}
         phase={3.1}
         reducedMotion={reducedMotion}
       />
@@ -412,7 +412,7 @@ function SceneAtmosphere({
         scale={[1.35, 0.55, 0.8]}
         opacity={0.06}
         drift={0.5}
-        speed={0.03}
+        speed={0.013}
         phase={4.4}
         reducedMotion={reducedMotion}
       />
