@@ -8,7 +8,7 @@ function SceneTitle({ hidden }: SceneTitleProps) {
       className={`scene-title${hidden ? " scene-title--hidden" : ""}`}
       aria-hidden={hidden}
     >
-      <p>DON'T SKIP FUNDAMENTALS</p>
+      <p>BYEVECODER</p>
     </section>
   );
 }
