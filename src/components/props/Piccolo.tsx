@@ -67,7 +67,7 @@ function Piccolo() {
         anchorY="middle"
         color="#ffe8b0"
       >
-        {"GOODBYE \n VIBECODER"}
+        {"BYEBECODER!"}
       </Text>
     </group>
   );
